@@ -9,7 +9,7 @@ input,select{background:#2a3445;color:#fff;width:100%;box-sizing:border-box;marg
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#1b2330}nav button{flex:1;border-radius:0;margin:0;background:none;padding:16px 2px}
 nav button.on{background:#2f80ed}.tab{display:none}.tab.on{display:block}
 #stage{position:relative}video,canvas{width:100%;border-radius:12px}canvas{position:absolute;left:0;top:0}
-#count{font-size:56px;font-weight:700;text-align:center}#tip{font-size:22px;text-align:center;color:#ffd54a;min-height:56px}
+#count{font-size:120px;font-weight:700;text-align:center}#tip{font-size:22px;text-align:center;color:#ffd54a;min-height:56px}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid #334;padding:6px 2px;text-align:left}
 label.chk{display:block;padding:8px 0}label.chk input{width:auto;margin-right:8px}
 </style></head><body>
@@ -128,9 +128,12 @@ $('import').onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].te
 /* ---- kamera ---- */
 let landmarker,stream,running=false,facing='user',count=0,down=false,last=0,lastSay=0,worst=false,holdMs=0;
 function angle(a,b,c){let r=Math.abs(Math.atan2(c.y-b.y,c.x-b.x)-Math.atan2(a.y-b.y,a.x-b.x))*180/Math.PI;return r>180?360-r:r}
-function tip(s){$('tip').textContent=s}
+const RU={"Butun gavdangiz ko'rinmayapti":"Вас не видно полностью","Sizni ko'rmayapman":"Вас не видно","Pastroq o'tiring":"Садитесь ниже","Beldan bukilmang, gavda to'g'ri":"Держите спину прямо","Chuqurroq tushing":"Опускайтесь ниже","Yana biroz balandroq":"Чуть выше","Beldan to'g'ri holda oldinga egiling":"Наклонитесь вперёд","Balandroq torting":"Тяните выше","To'liq pastga tushiring":"Опускайте до конца","Tirsakni yoningizda ushlang":"Локоть прижмите","Balandroq ko'taring":"Поднимайте выше","Chanoqni to'g'rilang":"Выровняйте таз","Planka holatiga yoting":"Примите положение планки","Boshlang!":"Начали"};
+let spokeAt=0,lastSaid='';
+function speak(t){if(!window.speechSynthesis)return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='ru-RU';u.rate=1.1;speechSynthesis.speak(u)}
+function tip(s){$('tip').textContent=s;const t=Date.now();if(RU[s]&&t-spokeAt>2000&&(s!==lastSaid||t-spokeAt>6000)){spokeAt=t;lastSaid=s;speak(RU[s])}}
 let ac;function beep(){if(!ac)return;const o=ac.createOscillator();o.connect(ac.destination);o.frequency.value=880;o.start();o.stop(ac.currentTime+.12)}
-function rep(){count++;$('count').textContent=count;beep()}
+function rep(){count++;$('count').textContent=count;beep();spokeAt=Date.now();speak(String(count))}
 function reset(){count=0;down=false;worst=false;holdMs=0;last=0;$('count').textContent=0}
 $('ex').onchange=reset;
 
@@ -170,12 +173,13 @@ function judge(p,ex,now){
     else if(!down)tip("Balandroq ko'taring");}
   if(ex==='plank'){const h=angle(sh,hip,knee),flat=Math.abs(sh.y-knee.y)<Math.abs(sh.x-knee.x)*0.7;
     if(h>160&&flat){if(last)holdMs+=Math.min(now-last,500);last=now;tip("Ushlab turing!");
-      const s=Math.floor(holdMs/1000);if(s!==count){count=s;$('count').textContent=s}}
+      const s=Math.floor(holdMs/1000);if(s!==count){count=s;$('count').textContent=s;if(s%5===0){spokeAt=Date.now();speak(String(s))}}}
     else{last=0;tip(flat?"Chanoqni to'g'rilang":"Planka holatiga yoting")}}
 }
 function stop(){running=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
 async function start(){
   stop();
+  speak('Камера включается');
   try{
     ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
     if(!landmarker){tip("Model yuklanmoqda (internet kerak)...");
@@ -204,6 +208,6 @@ function loop(){
 }
 $('start').onclick=start;
 $('flip').onclick=()=>{facing=facing==='user'?'environment':'user';start()};
-$('save').onclick=()=>{if(!count)return;const k=$('ex').value,d=day();(d.sets[k]=d.sets[k]||[]).push(count);persist();tip("Saqlandi: "+count);reset();render()};
+$('save').onclick=()=>{if(!count)return;const k=$('ex').value,d=day();(d.sets[k]=d.sets[k]||[]).push(count);persist();tip("Saqlandi: "+count);speak('Сохранено '+count);reset();render()};
 persist();render();
 </script></body></html>
