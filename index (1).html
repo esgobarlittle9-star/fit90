@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>90 kunlik yordamchi</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#10151c;color:#eef;margin:0;padding:12px 12px 80px}
+h2{font-size:18px;margin:14px 0 8px}.card{background:#1b2330;border-radius:12px;padding:12px;margin-bottom:10px}
+button,input,select{font-size:16px;border-radius:8px;border:0;padding:10px}button{background:#2f80ed;color:#fff;margin:3px 0}
+input,select{background:#2a3445;color:#fff;width:100%;box-sizing:border-box;margin:3px 0}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#1b2330}nav button{flex:1;border-radius:0;margin:0;background:none;padding:16px 2px}
+nav button.on{background:#2f80ed}.tab{display:none}.tab.on{display:block}
+#stage{position:relative}video,canvas{width:100%;border-radius:12px}canvas{position:absolute;left:0;top:0}
+#count{font-size:56px;font-weight:700;text-align:center}#tip{font-size:22px;text-align:center;color:#ffd54a;min-height:56px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid #334;padding:6px 2px;text-align:left}
+label.chk{display:block;padding:8px 0}label.chk input{width:auto;margin-right:8px}
+</style></head><body>
+
+<section id="today" class="tab on">
+  <div class="card" id="head"></div>
+  <div class="card" id="plan"></div>
+  <div class="card"><b>Xavfsizlik (diabet)</b><br>Mashqdan oldin va keyin qandni o'lchang. 3.9 dan past yoki 16 dan yuqori bo'lsa (mmol/l), mashq qilmang va shifokorga ayting. Bosh aylansa yoki ko'krak og'risa, to'xtang. Oyoqlarni har kuni ko'zdan kechiring.</div>
+</section>
+
+<section id="cam" class="tab">
+  <select id="ex"><option value="squat">Stulga o'tirib-turish</option><option value="push">Otjimaniya (tizzada ham)</option><option value="bridge">Chanoq ko'tarish</option><option value="row">Gantel tortish (egilib)</option><option value="press">Poldan gantel press</option><option value="ohp">Gantelni yuqoriga ko'tarish</option><option value="curl">Biceps bukish</option><option value="plank">Planka (soniya)</option></select>
+  <button id="start">Kamerani yoqish</button> <button id="flip">Old/orqa</button> <button id="save">Yondashuvni saqlash</button>
+  <div id="count">0</div><div id="tip">Telefonni YON tomonga, 2–3 m uzoqqa qo'ying. Butun gavda ko'rinsin.</div>
+  <div id="stage"><video id="v" playsinline muted></video><canvas id="c"></canvas></div>
+</section>
+
+<section id="food" class="tab">
+  <div class="card" id="meals"></div>
+  <div class="card">Almashtirish: tovuq = baliq = yog'siz mol go'shti; grechka = perloviy = yasmiq; tvorog = suzma. Shirin ichimlik, shakar, oq non va qovurilgan taomlarni cheklang. Suv: 2–2.5 l (shifokor cheklamagan bo'lsa).<br><br><b>Ratsionni endokrinolog bilan kelishing.</b> Oqsilni oshirishdan oldin buyrak tahlili (kreatinin, mikroalbumin) kerak. Metformin ichayotganlar B12 ni tekshirtirib turishi lozim.</div>
+</section>
+
+<section id="log" class="tab">
+  <div class="card">
+    <input id="w" type="number" step="0.1" placeholder="Vazn (kg), ertalab och qoringa">
+    <input id="waist" type="number" step="0.5" placeholder="Bel aylanasi (sm)">
+    <input id="sugar" type="number" step="0.1" placeholder="Och qoringa qand (mmol/l)">
+    <input id="walk" type="number" placeholder="Piyoda yurish (daqiqa)">
+    <input id="sleep" type="number" step="0.5" placeholder="Uyqu (soat)">
+    <button id="saveLog">Bugunni saqlash</button>
+  </div>
+  <div class="card" id="analysis"></div>
+  <div class="card" style="overflow-x:auto"><table id="hist"></table></div>
+  <button id="export">Zaxira nusxa yuklab olish</button>
+  <div class="card">Zaxiradan tiklash: <input id="import" type="file" accept=".json"></div>
+</section>
+
+<nav><button data-t="today" class="on">Bugun</button><button data-t="cam">Kamera</button><button data-t="food">Ovqat</button><button data-t="log">Natija</button></nav>
+
+<script>
+const $=id=>document.getElementById(id);
+const KEY='fit90';
+let db={start:null,days:{}};
+try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>iso(new Date());
+if(!db.start)db.start=today();
+const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert("Saqlanmadi: brauzer xotirasi yopiq")}};
+const day=()=>db.days[today()]||(db.days[today()]={sets:{},meals:{}});
+const dayNo=()=>Math.round((Date.parse(today())-Date.parse(db.start))/864e5)+1;
+const NAMES={squat:"O'tirib-turish",push:"Otjimaniya",bridge:"Chanoq ko'tarish",row:"Gantel tortish (har qo'l)",press:"Poldan gantel press",ohp:"Yuqoriga ko'tarish",curl:"Biceps bukish",plank:"Planka (son.)"};
+
+function target(n){
+  const p=n<=14?0:n<=30?1:n<=60?2:3;
+  const t=(s,r)=>[s[p],r[p]],S=[2,3,3,4],R=[10,12,15,15];
+  const all={squat:t(S,R),push:t(S,[8,10,12,12]),bridge:t([2,3,4,4],[12,15,15,20]),row:t(S,[8,10,12,15]),press:t(S,[8,10,12,15]),ohp:t(S,[6,8,10,12]),curl:t(S,[8,10,12,15]),plank:t([2,3,3,3],[20,30,40,60])};
+  const session=Math.floor((n-1)/7)*3+[0,2,4].indexOf((n-1)%7);
+  const list=session%2===0?['squat','push','row','bridge','plank']:['squat','press','ohp','curl','plank'];
+  return Object.fromEntries(list.map(k=>[k,all[k]]));
+}
+const isStrength=n=>[0,2,4].includes((n-1)%7);
+
+const MEALS=[
+ ['m1',"Nonushta: 2 tuxum, 100 g tvorog (5%), 1 bo'lak qora non, bodring",33],
+ ['m2',"Tushlik: 120 g pishgan tovuq, 150 g grechka, sabzavot salati, 1 choy qoshiq yog', 1 bo'lak non",43],
+ ['m3',"Oraliq: 200 g qandsiz qatiq, 20 g yong'oq, 1 olma",11],
+ ['m4',"Kechki: 120 g yog'siz go'sht yoki baliq, ko'p sabzavot, 1 bo'lak non",36]];
+
+function render(){
+  const n=dayNo(),t=target(n),d=day();
+  $('head').innerHTML=`<h2>${Math.min(n,90)}-kun / 90</h2>90.5 kg · 178 sm<br>Mo'ljal: 82–85 kg, bel −6…10 sm<br>Kuniga taxminan 2100 kkal, oqsil 120–130 g`+(n>90?"<br><b>90 kun tugadi. Natijalarni solishtiring!</b>":"");
+  $('plan').innerHTML=isStrength(n)?"<b>Bugun: kuch mashqlari</b> (o'tirib-turishda bitta gantelni ko'krak oldida, chanoq ko'tarishda qorin pastida ushlang; nafasni ushlamang; 5 daqiqa qizish, yondashuvlar orasi 60–90 son.)<table><tr><th>Mashq</th><th>Reja</th><th>Bajarildi</th></tr>"+
+    Object.keys(t).map(k=>`<tr><td>${NAMES[k]}</td><td>${t[k][0]}×${t[k][1]}</td><td>${(d.sets[k]||[]).join(', ')||'—'}</td></tr>`).join('')+"</table>"
+    :`<b>Bugun: tiklanish</b><br>${n<=14?30:n<=45?40:50} daqiqa piyoda yuring (sakrashsiz). Natija bo'limiga yozing.`;
+  const p=MEALS.reduce((s,m)=>s+(d.meals[m[0]]?m[2]:0),0);
+  $('meals').innerHTML=`<b>Bugungi oqsil: ${p} / 123 g</b>`+MEALS.map(m=>`<label class="chk"><input type="checkbox" data-m="${m[0]}" ${d.meals[m[0]]?'checked':''}>${m[1]} — ~${m[2]} g oqsil</label>`).join('');
+  document.querySelectorAll('[data-m]').forEach(x=>x.onchange=()=>{day().meals[x.dataset.m]=x.checked;persist();render()});
+  ['w','waist','sugar','walk','sleep'].forEach(k=>$(k).value=d[k]??'');
+  analyse();history_();
+}
+const protein=d=>MEALS.reduce((s,m)=>s+(d.meals&&d.meals[m[0]]?m[2]:0),0);
+const total=(d,k)=>((d.sets||{})[k]||[]).reduce((a,b)=>a+b,0);
+
+function analyse(){
+  const keys=Object.keys(db.days).sort(),d=day(),out=[];
+  const prev=keys.filter(k=>k<today()).pop();
+  const first=k=>{const x=keys.find(i=>db.days[i][k]!=null);return x?db.days[x][k]:null};
+  const cmp=(k,label,u)=>{if(d[k]==null)return;const p=prev?db.days[prev][k]:null,f=first(k);
+    out.push(`${label}: ${d[k]} ${u}`+(p!=null?` (oldingisidan ${(d[k]-p>0?'+':'')+(d[k]-p).toFixed(1)})`:'')+(f!=null?`, boshidan ${(d[k]-f>0?'+':'')+(d[k]-f).toFixed(1)}`:''))};
+  cmp('w','Vazn','kg');cmp('waist','Bel','sm');cmp('sugar','Qand','mmol/l');
+  const fix=[],n=dayNo();
+  if(d.sugar!=null&&(d.sugar<3.9||d.sugar>16))fix.push("Qand xavfli chegarada: bugun mashq qilmang, shifokor bilan bog'laning.");
+  if(protein(d)<110)fix.push(`Oqsil hozircha ${protein(d)} g. Kun oxirigacha qolgan taomlarni yeng.`);
+  if(d.sleep!=null&&d.sleep<7)fix.push("Uyqu 7 soatdan kam: mushak tiklanishi sekinlashadi.");
+  if(!isStrength(n)&&d.walk!=null&&d.walk<30)fix.push("Yurish 30 daqiqadan kam.");
+  if(isStrength(n)){const t=target(n);for(const k in t){const last=keys.filter(x=>x<today()&&total(db.days[x],k)).pop(),now=total(d,k),was=last?total(db.days[last],k):0;
+    if(now<t[k][0]*t[k][1])fix.push(`${NAMES[k]}: ${now}/${t[k][0]*t[k][1]}`+(was?` (o'tgan safar ${was})`:''));}}
+  const ws=keys.filter(k=>db.days[k].w!=null);
+  if(ws.length>1){const last=ws.at(-1),old=ws.filter(k=>Date.parse(last)-Date.parse(k)>=13*864e5).pop();
+    if(old){const rate=(db.days[old].w-db.days[last].w)/((Date.parse(last)-Date.parse(old))/6048e5);
+      if(rate>1)fix.push("Vazn juda tez tushyapti: ovqatni biroz ko'paytiring va shifokorga ayting.");
+      else if(rate<0.2)fix.push("2 haftada vazn deyarli tushmadi: yog', non va shirinliklarni tekshiring, yurishga 10 daqiqa qo'shing.");}}
+  $('analysis').innerHTML='<b>Solishtirish</b><br>'+(out.join('<br>')||"Hali ma'lumot yo'q")+'<br><br><b>Tuzatish kerak</b><br>'+(fix.join('<br>')||"Hammasi joyida 👍");
+}
+function history_(){
+  $('hist').innerHTML='<tr><th>Sana</th><th>Vazn</th><th>Bel</th><th>Qand</th><th>Oqsil</th><th>Takror</th></tr>'+
+  Object.keys(db.days).sort().reverse().map(k=>{const d=db.days[k];return`<tr><td>${k.slice(5)}</td><td>${d.w??''}</td><td>${d.waist??''}</td><td>${d.sugar??''}</td><td>${protein(d)}</td><td>${['squat','push','bridge','row','press','ohp','curl'].reduce((s,x)=>s+total(d,x),0)}</td></tr>`}).join('');
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button,.tab').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');$(b.dataset.t).classList.add('on');if(b.dataset.t!=='cam')stop();render()});
+$('saveLog').onclick=()=>{const d=day();['w','waist','sugar','walk','sleep'].forEach(k=>{const v=parseFloat($(k).value);if(isNaN(v))delete d[k];else d[k]=v});persist();render()};
+$('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='fit90-'+today()+'.json';a.click()};
+$('import').onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());if(!x.start||!x.days)throw 0;db=x;persist();render()}catch(err){alert("Fayl noto'g'ri")}};
+
+/* ---- kamera ---- */
+let landmarker,stream,running=false,facing='user',count=0,down=false,last=0,lastSay=0,worst=false,holdMs=0;
+function angle(a,b,c){let r=Math.abs(Math.atan2(c.y-b.y,c.x-b.x)-Math.atan2(a.y-b.y,a.x-b.x))*180/Math.PI;return r>180?360-r:r}
+function tip(s){$('tip').textContent=s}
+let ac;function beep(){if(!ac)return;const o=ac.createOscillator();o.connect(ac.destination);o.frequency.value=880;o.start();o.stop(ac.currentTime+.12)}
+function rep(){count++;$('count').textContent=count;beep()}
+function reset(){count=0;down=false;worst=false;holdMs=0;last=0;$('count').textContent=0}
+$('ex').onchange=reset;
+
+/* p: 33 nuqta (piksel koordinatada). Ko'rinadigan tomon tanlanadi. */
+function judge(p,ex,now){
+  const vis=ids=>ids.reduce((s,i)=>s+(p[i].visibility??1),0)/ids.length;
+  const L=[11,13,15,23,25,27],R=[12,14,16,24,26,28],ids=vis(L)>=vis(R)?L:R;
+  const need={squat:[0,3,4,5],push:[0,1,2,3,4],bridge:[0,3,4],plank:[0,3,4],row:[0,1,2,3],press:[0,1,2],ohp:[0,1,2],curl:[0,1,2]}[ex];
+  if(vis(need.map(i=>ids[i]))<0.6){last=0;tip("Butun gavdangiz ko'rinmayapti");return}
+  const [sh,el,wr,hip,knee,ank]=ids.map(i=>p[i]);
+  if(ex==='squat'){const k=angle(hip,knee,ank);
+    if(k<110){down=true;tip("Yaxshi! Endi turing")}
+    else if(k>160){if(down){rep();down=false}tip("Chanoqni orqaga, o'tiring")}
+    else if(!down)tip("Pastroq o'tiring");}
+  if(ex==='push'){const e=angle(sh,el,wr),body=angle(sh,hip,knee);
+    if(body<155){worst=true;tip("Beldan bukilmang, gavda to'g'ri");return}
+    if(e<100){down=true;tip("Yaxshi! Itaring")}
+    else if(e>155){if(down){if(!worst)rep();down=false}worst=false;tip("Pastga tushing")}
+    else if(!down)tip("Chuqurroq tushing");}
+  if(ex==='bridge'){const h=angle(sh,hip,knee);
+    if(h>160){if(down){rep();down=false}tip("Zo'r! Sekin tushiring")}
+    else if(h<140){down=true;tip("Chanoqni ko'taring")}
+    else tip("Yana biroz balandroq");}
+  if(ex==='row'){const e=angle(sh,el,wr);
+    if(Math.abs(sh.y-hip.y)>Math.abs(sh.x-hip.x)*1.7){tip("Beldan to'g'ri holda oldinga egiling");return}
+    if(e<100){down=true;tip("Yaxshi! Sekin tushiring")}
+    else if(e>150){if(down){rep();down=false}tip("Tirsakni orqaga torting")}
+    else if(!down)tip("Balandroq torting");}
+  if(ex==='press'||ex==='ohp'){const e=angle(sh,el,wr);
+    if(e<100){down=true;tip("Endi yuqoriga itaring")}
+    else if(e>155&&(ex==='press'||wr.y<sh.y)){if(down){rep();down=false}tip("Sekin tushiring")}
+    else if(!down)tip("To'liq pastga tushiring");}
+  if(ex==='curl'){const e=angle(sh,el,wr);
+    if(angle(hip,sh,el)>40){worst=true;tip("Tirsakni yoningizda ushlang");return}
+    if(e<65){down=true;tip("Yaxshi! Sekin tushiring")}
+    else if(e>150){if(down){if(!worst)rep();down=false}worst=false;tip("Gantelni ko'taring")}
+    else if(!down)tip("Balandroq ko'taring");}
+  if(ex==='plank'){const h=angle(sh,hip,knee),flat=Math.abs(sh.y-knee.y)<Math.abs(sh.x-knee.x)*0.7;
+    if(h>160&&flat){if(last)holdMs+=Math.min(now-last,500);last=now;tip("Ushlab turing!");
+      const s=Math.floor(holdMs/1000);if(s!==count){count=s;$('count').textContent=s}}
+    else{last=0;tip(flat?"Chanoqni to'g'rilang":"Planka holatiga yoting")}}
+}
+function stop(){running=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
+async function start(){
+  stop();
+  try{
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+    if(!landmarker){tip("Model yuklanmoqda (internet kerak)...");
+      let V,m,err;
+      for(V of ['https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14','https://unpkg.com/@mediapipe/tasks-vision@0.10.14']){
+        try{m=await import(V+'/vision_bundle.mjs');break}catch(e){err=e}}
+      if(!m)throw err;
+      const fs=await m.FilesetResolver.forVisionTasks(V+'/wasm');
+      landmarker=await m.PoseLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',delegate:'GPU'},runningMode:'VIDEO',numPoses:1});}
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:640,height:480}});
+    const v=$('v');v.srcObject=stream;await v.play();running=true;reset();tip("Boshlang!");loop();
+  }catch(e){tip("Xato: "+e.message+". Kameraga ruxsat bering va https manzildan oching.")}
+}
+function loop(){
+  if(!running)return;
+  const v=$('v'),c=$('c'),g=c.getContext('2d');
+  if(v.readyState>=2){
+    if(c.width!==v.videoWidth){c.width=v.videoWidth;c.height=v.videoHeight}
+    const now=performance.now(),r=landmarker.detectForVideo(v,now);
+    g.clearRect(0,0,c.width,c.height);
+    if(r.landmarks[0]){const p=r.landmarks[0].map(q=>({x:q.x*c.width,y:q.y*c.height,visibility:q.visibility}));
+      g.fillStyle='#4f4';p.slice(11,29).forEach(q=>{g.beginPath();g.arc(q.x,q.y,5,0,7);g.fill()});
+      judge(p,$('ex').value,now);}else{last=0;tip("Sizni ko'rmayapman")}
+  }
+  requestAnimationFrame(loop);
+}
+$('start').onclick=start;
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';start()};
+$('save').onclick=()=>{if(!count)return;const k=$('ex').value,d=day();(d.sets[k]=d.sets[k]||[]).push(count);persist();tip("Saqlandi: "+count);reset();render()};
+persist();render();
+</script></body></html>
